@@ -1,5 +1,18 @@
 interval: {{interval}}
 program: |
+  // Our own devices are fetched first so each neighbor network carries the
+  // name of the AP that heard it and whether it is on that AP's current
+  // channel (co-channel interference). If the lookup fails those two fields
+  // are just left out.
+  request("GET",
+    state.url + "/proxy/network/api/s/{{site}}/stat/device"
+  ).with({
+    "Header": {
+      "X-API-KEY": ["{{api_key}}"],
+      "Accept":    ["application/json"]
+    }
+  }).do_request().as(dev_resp,
+    (dev_resp.StatusCode == 200 ? bytes(dev_resp.Body).decode_json().data : []).as(devices,
   request("GET",
     state.url + "/proxy/network/api/s/{{site}}/stat/rogueap"
   ).with({
@@ -20,7 +33,10 @@ program: |
               "security":   has(ap.security)   ? string(ap.security)   : "",
               "radio_type": has(ap.radio_type) ? string(ap.radio_type) : "",
               "ap_mac":     has(ap.ap_mac)     ? string(ap.ap_mac)     : "",
-              "is_adhoc":   has(ap.is_adhoc)   ? ap.is_adhoc            : false
+              "is_adhoc":   has(ap.is_adhoc)   ? ap.is_adhoc            : false,
+              "on_our_channel": devices.filter(d, has(d.mac) && has(ap.ap_mac) && d.mac == ap.ap_mac).as(ds,
+                ds.size() == 0 || !has(ds[0].radio_table_stats) || !has(ap.channel) || !has(ap.radio) ? false :
+                  ds[0].radio_table_stats.exists(r, has(r.radio) && has(r.channel) && r.radio == ap.radio && r.channel == ap.channel))
             }
           }
         },
@@ -28,7 +44,9 @@ program: |
           "name": has(ap.ssid) ? string(ap.ssid) : ""
         },
         "observer": {
-          "mac": has(ap.ap_mac) ? string(ap.ap_mac) : ""
+          "mac":  has(ap.ap_mac) ? string(ap.ap_mac) : "",
+          "name": devices.filter(d, has(d.mac) && has(ap.ap_mac) && d.mac == ap.ap_mac).as(ds,
+                    ds.size() > 0 && has(ds[0].name) ? string(ds[0].name) : "")
         },
         "event":   {"dataset": "unifi.rogue_ap", "module": "unifi"},
         "service": {"name": "unifi"}
@@ -36,10 +54,19 @@ program: |
     }
   :
     {
-      "events": [],
+      "events": {
+        "error": {
+          "code":    string(resp.StatusCode),
+          "id":      string(resp.Status),
+          "message": "GET /proxy/network/api/s/{{site}}/stat/rogueap: " + (
+            size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status)
+          )
+        },
+        "event": {"dataset": "unifi.rogue_ap", "module": "unifi", "kind": "pipeline_error"}
+      },
       "want_more": false
     }
-  )
+  )))
 resource.url: '{{url}}'
 state:
   url: '{{url}}'

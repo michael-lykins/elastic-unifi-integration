@@ -1,4 +1,5 @@
 title: UniFi Neighboring APs
+dataset: unifi.rogue_ap
 type: metrics
 streams:
   - input: cel
@@ -8,3 +9,10 @@ streams:
       scanning. Useful for RF environment analysis, rogue AP detection, and
       channel planning.
     template_path: cel.yml.hbs
+elasticsearch:
+  index_mode: time_series
+  # Grants the agent write access to other unifi.* metrics datasets, needed
+  # for the ingest pipeline to reroute collector error documents (which have
+  # no dimension fields and would be rejected by this TSDS) to
+  # metrics-unifi.collector_error-<namespace>.
+  dynamic_dataset: true

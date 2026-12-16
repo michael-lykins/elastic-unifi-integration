@@ -1,0 +1,12 @@
+title: UniFi Controller Settings
+type: logs
+streams:
+  - input: cel
+    title: UniFi Controller Settings
+    description: >
+      Security-relevant controller settings from the UniFi Network Local REST
+      API -- IDS/IPS mode and coverage, Direct Remote Connection, UPnP,
+      automatic backups and updates, SNMP. One document per poll. Only the
+      named fields are read; UniFi "x_"-prefixed sensitive fields (SSH
+      password hash, API and mesh keys) are never captured.
+    template_path: cel.yml.hbs

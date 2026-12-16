@@ -48,3 +48,11 @@ Raw kernel/driver debug messages broadcast over UDP by UniFi APs and switches.
 3. Configure the listen port for `unifi.events` (default 5514) and point the
    UDM-Pro remote syslog setting to your Elastic Agent host.
 4. Optionally enable `unifi.netconsole` and set the listen port (default 10001).
+
+## SNMP dashboards
+
+Some panels on the **WiFi Health**, **Gateway & Switch Health**, **Topology**,
+**Overview** and **Posture** dashboards read from `metrics-unifi.snmp*`. This package
+does not collect SNMP: those streams come from the Logstash pipelines in the
+[`snmp/`](https://github.com/michael-lykins/elastic-unifi-integration/tree/main/snmp)
+folder of the source repo. Without them, those panels stay empty.

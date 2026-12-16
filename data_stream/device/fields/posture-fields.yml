@@ -1,0 +1,17 @@
+- name: unifi.posture.findings
+  type: keyword
+  description: >
+    Failed configuration checks on this document, one value per finding, as
+    "severity|check_id|subject|message". Severity is high, medium or low.
+- name: unifi.posture.checks_failed
+  type: keyword
+  description: IDs of the configuration checks this document failed.
+- name: unifi.posture.checks_passed
+  type: keyword
+  description: IDs of the configuration checks this document passed.
+- name: unifi.posture.failed_count
+  type: long
+  description: Number of configuration checks this document failed.
+- name: unifi.posture.evaluated_count
+  type: long
+  description: Number of configuration checks that applied to this document.

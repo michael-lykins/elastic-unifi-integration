@@ -1,6 +1,14 @@
 ---
 description: Pipeline for UniFi device metrics collected via the Network API.
 processors:
+  # Collector error documents (failed API requests) carry no dimension fields,
+  # which this time series data stream would reject. Record the source dataset;
+  # routing_rules.yml then sends them to metrics-unifi.collector_error-<namespace>.
+  - set:
+      tag: keep_source_dataset
+      field: unifi.collector_error.source_dataset
+      value: unifi.device
+      if: "ctx.event?.kind == 'pipeline_error' && ctx.observer?.mac == null"
   - set:
       tag: set_ecs_version
       field: ecs.version
@@ -10,6 +18,8 @@ processors:
       tag: set_event_kind
       field: event.kind
       value: metric
+      # Keep pipeline_error set by the CEL program on failed requests.
+      override: false
 
   - set:
       tag: set_event_type
@@ -27,6 +37,19 @@ processors:
       tag: remove_empty_speedtest
       field: metrics.unifi.device.speedtest
       if: ctx.metrics?.unifi?.device?.speedtest != null && ctx.metrics.unifi.device.speedtest.isEmpty()
+      ignore_missing: true
+
+  # Gateway-only fields arrive as placeholders on other devices.
+  - remove:
+      tag: remove_wan_monitor_placeholders
+      field: [unifi.device.wan_availability_pct, unifi.device.wan_monitors]
+      if: ctx.unifi?.device?.wan_availability_pct != null && ctx.unifi.device.wan_availability_pct < 0
+      ignore_missing: true
+
+  - remove:
+      tag: remove_empty_upgrade_to
+      field: unifi.device.upgrade_to
+      if: ctx.unifi?.device?.upgrade_to == ''
       ignore_missing: true
 
   # Remove empty wan_ip strings
@@ -164,6 +187,15 @@ processors:
           double interference = cuTotal - cuSelf;
           radio.put('airtime_pct', cuTotal);
           radio.put('interference_pct', interference > 0 ? interference : 0.0);
+          if (ctx.unifi.device.radio_config_raw != null) {
+            for (c in ctx.unifi.device.radio_config_raw) {
+              if (c.radio == r.radio) {
+                if (c.ht != null && c.ht != '') { radio.put('channel_width_mhz', Integer.parseInt(c.ht)); }
+                if (c.tx_power_mode != null && c.tx_power_mode != '') { radio.put('tx_power_mode', c.tx_power_mode); }
+                radio.put('min_rssi_enabled', c.min_rssi_enabled == true);
+              }
+            }
+          }
           radios.add(radio);
         }
         ctx.metrics.unifi.device.radios = radios;
@@ -181,6 +213,53 @@ processors:
   - remove:
       tag: remove_poe_ports_raw
       field: unifi.device.poe_ports_raw
+      ignore_missing: true
+
+  # Posture checks for access point radio settings and wired port speeds.
+  - script:
+      tag: posture_checks
+      # radio_config_raw is only sent by collectors new enough to be graded.
+      if: "ctx.unifi?.device != null && ctx.unifi.device.containsKey('radio_config_raw')"
+      source: >-
+        String name = ctx.observer?.name != null ? ctx.observer.name : '';
+        List findings = new ArrayList(); List failed = new ArrayList(); List passed = new ArrayList();
+        def cfg = ctx.unifi.device.radio_config_raw;
+        if (cfg != null && !cfg.isEmpty()) {
+          boolean wide = false; boolean minRssi = false; boolean highPower = false;
+          for (c in cfg) {
+            if (c.radio == 'ng' && c.ht != null && c.ht != '' && Integer.parseInt(c.ht) > 20) { wide = true; }
+            if (c.min_rssi_enabled == true) { minRssi = true; }
+            if (c.radio == 'ng' && c.tx_power_mode == 'high') { highPower = true; }
+          }
+          if (wide) {
+            failed.add('device.wide_2g_channel');
+            findings.add('medium|device.wide_2g_channel|' + name + '|' + name + ' uses a 2.4 GHz channel wider than 20 MHz, which overlaps neighboring channels. Set 2.4 GHz to 20 MHz.');
+          } else { passed.add('device.wide_2g_channel'); }
+          if (minRssi) {
+            failed.add('device.min_rssi_on');
+            findings.add('low|device.min_rssi_on|' + name + '|Minimum RSSI is on for ' + name + '. It disconnects clients instead of helping them roam; leave it off and use BSS Transition.');
+          } else { passed.add('device.min_rssi_on'); }
+          if (highPower) {
+            failed.add('device.high_tx_power_2g');
+            findings.add('low|device.high_tx_power_2g|' + name + '|' + name + ' transmits at High power on 2.4 GHz. With several APs, Low or Medium roams better.');
+          } else { passed.add('device.high_tx_power_2g'); }
+        }
+        def slow = ctx.unifi.device.slow_ports;
+        if (ctx.unifi.device.type == 'usw' || ctx.unifi.device.type == 'udm') {
+          if (slow != null && !slow.isEmpty()) {
+            failed.add('device.port_10mbps');
+            List ps = new ArrayList(); for (p in slow) { ps.add(String.valueOf(p)); }
+            findings.add('low|device.port_10mbps|' + name + '|Port ' + String.join(', ', ps) + ' on ' + name + ' linked at 10 Mbps. Check the cable or the connected device.');
+          } else { passed.add('device.port_10mbps'); }
+        }
+        if (!failed.isEmpty() || !passed.isEmpty()) {
+          ctx.unifi.posture = ['findings': findings, 'checks_failed': failed, 'checks_passed': passed,
+            'failed_count': failed.size(), 'evaluated_count': failed.size() + passed.size()];
+        }
+
+  - remove:
+      tag: remove_radio_config_raw
+      field: [unifi.device.radio_config_raw, unifi.device.slow_ports]
       ignore_missing: true
 
   - remove:

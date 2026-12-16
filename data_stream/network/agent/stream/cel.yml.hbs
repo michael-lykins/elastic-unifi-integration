@@ -3,6 +3,20 @@ program: |
   // SECURITY: UniFi marks sensitive config fields with an "x_" prefix
   // (x_wireguard_private_key, etc). Never reference an "x_"-prefixed field
   // here -- only extract the specific named fields below.
+  //
+  // Firewall zones are fetched first so each network can carry the name of
+  // the zone it sits in (zone-based firewall, Network 9.0+). A controller
+  // without zones (or a failed zone request) yields an empty list and the
+  // network documents are still emitted, just without a zone name.
+  request("GET",
+    state.url + "/proxy/network/v2/api/site/{{site}}/firewall/zone"
+  ).with({
+    "Header": {
+      "X-API-KEY": ["{{api_key}}"],
+      "Accept":    ["application/json"]
+    }
+  }).do_request().as(zones_resp,
+    (zones_resp.StatusCode == 200 ? bytes(zones_resp.Body).decode_json() : []).as(zones,
   request("GET",
     state.url + "/proxy/network/api/s/{{site}}/rest/networkconf"
   ).with({
@@ -29,7 +43,20 @@ program: |
             "wan_networkgroup":      has(n.wan_networkgroup) ? string(n.wan_networkgroup): "",
             "wan_failover_priority": has(n.wan_failover_priority) ? int(n.wan_failover_priority) : 0,
             "wan_load_balance_type": has(n.wan_load_balance_type) ? string(n.wan_load_balance_type) : "",
-            "vpn_type":              has(n.vpn_type)         ? string(n.vpn_type)        : ""
+            "vpn_type":              has(n.vpn_type)         ? string(n.vpn_type)        : "",
+            // "switch" when a Layer 3 switch routes this VLAN instead of the
+            // gateway; zone-based firewall policies don't apply to it then.
+            "gateway_type":          has(n.gateway_type)     ? string(n.gateway_type)    : "",
+            "mdns_enabled":          has(n.mdns_enabled)     ? n.mdns_enabled            : false,
+            "igmp_snooping":         has(n.igmp_snooping)    ? n.igmp_snooping           : false,
+            "network_isolation_enabled": has(n.network_isolation_enabled) ? n.network_isolation_enabled : false,
+            "internet_access_enabled":   has(n.internet_access_enabled)   ? n.internet_access_enabled   : true,
+            "firewall_zone": zones.filter(z, has(n._id) && has(z.network_ids) && n._id in z.network_ids).as(zs,
+              zs.size() == 0 ? {} : {
+                "id":   has(zs[0]._id)      ? string(zs[0]._id)      : "",
+                "name": has(zs[0].name)     ? string(zs[0].name)     : "",
+                "key":  has(zs[0].zone_key) && zs[0].zone_key != null ? string(zs[0].zone_key) : "custom"
+              })
           }
         },
         "network": {
@@ -41,10 +68,19 @@ program: |
     }
   :
     {
-      "events": [],
+      "events": {
+        "error": {
+          "code":    string(resp.StatusCode),
+          "id":      string(resp.Status),
+          "message": "GET /proxy/network/api/s/{{site}}/rest/networkconf: " + (
+            size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status)
+          )
+        },
+        "event": {"dataset": "unifi.network", "module": "unifi", "kind": "pipeline_error"}
+      },
       "want_more": false
     }
-  )
+  )))
 resource.url: '{{url}}'
 state:
   url: '{{url}}'

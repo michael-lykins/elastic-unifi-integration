@@ -27,3 +27,34 @@
 - name: user.auth_method
   type: keyword
   description: SSH authentication method used (e.g. publickey, password).
+
+- name: unifi.wifi_anomaly.bssid
+  type: keyword
+  description: BSSID the client was connected to when the AP filed the satisfaction report.
+
+- name: unifi.wifi_anomaly.radio
+  type: keyword
+  description: AP radio interface (e.g. wifi0 = 2.4 GHz, wifi1 = 5 GHz).
+
+- name: unifi.wifi_anomaly.vap
+  type: keyword
+  description: AP virtual interface (SSID instance) the client was on.
+
+- name: unifi.wifi_anomaly.satisfaction
+  type: integer
+  description: Client satisfaction score (0-100) at the time of the report.
+
+- name: unifi.wifi_anomaly.types
+  type: keyword
+  description: >
+    Anomalies the AP detected for the client (e.g. arp_timeout, ip_timeout,
+    low_phy_rate, tcp_latency, wifi_retries, dns_timeout). Empty when the
+    report carried no anomaly.
+
+- name: unifi.wifi_anomaly.dhcp_state
+  type: keyword
+  description: Client DHCP progress letters when reported (d=discover, o=offer, r=request).
+
+- name: unifi.wifi_anomaly.reporter
+  type: keyword
+  description: AP daemon that logged the report (snmpd or mcad; the same report is often logged by both).

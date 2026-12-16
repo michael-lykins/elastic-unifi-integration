@@ -1,5 +1,6 @@
 - name: metrics.unifi.health.subsystem
   type: keyword
+  dimension: true
   description: Network subsystem name (wan, lan, wlan, vpn).
 
 - name: metrics.unifi.health.status
@@ -8,34 +9,43 @@
 
 - name: metrics.unifi.health.num_sta
   type: integer
+  metric_type: gauge
   description: Number of connected stations/clients.
 
 - name: metrics.unifi.health.num_adopted
   type: integer
+  metric_type: gauge
   description: Number of adopted UniFi devices.
 
 - name: metrics.unifi.health.num_gw
   type: integer
+  metric_type: gauge
   description: Number of gateways.
 
 - name: metrics.unifi.health.num_sw
   type: integer
+  metric_type: gauge
   description: Number of switches.
 
 - name: metrics.unifi.health.num_ap
   type: integer
+  metric_type: gauge
   description: Number of access points.
 
 - name: metrics.unifi.health.rx_bytes_rate
   type: double
+  metric_type: gauge
   description: Current receive throughput for subsystem in bytes/sec.
 
 - name: metrics.unifi.health.tx_bytes_rate
   type: double
+  metric_type: gauge
   description: Current transmit throughput for subsystem in bytes/sec.
 
 - name: metrics.unifi.health.latency_ms
   type: integer
+  metric_type: gauge
+  unit: ms
   description: WAN latency in milliseconds (WAN subsystem only).
 
 - name: metrics.unifi.health.wan_ip

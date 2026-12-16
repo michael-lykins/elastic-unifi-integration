@@ -5,6 +5,10 @@ program: |
   //   2. GET /sites/{id}/firewall/zones    → build zone-name lookup
   //   3. GET /sites/{id}/firewall/policies → emit one doc per policy rule
   //
+  // Policies are paged (the API returns at most 200 per request). When more
+  // remain, the program returns want_more with the next offset in state and
+  // runs again straight away; the last page resets the offset to 0.
+  //
   // Full filter details (MACs, IPs, ports, protocol) are captured so that a
   // fingerprint processor can hash the complete rule config for change detection.
   request("GET",
@@ -16,13 +20,31 @@ program: |
     }
   }).do_request().as(sites_resp,
     sites_resp.StatusCode != 200 ?
-      {"events": [], "want_more": false}
+      {
+        "events": {
+          "error": {
+            "code":    string(sites_resp.StatusCode),
+            "id":      string(sites_resp.Status),
+            "message": "GET /proxy/network/integration/v1/sites: " + (
+              size(sites_resp.Body) != 0 ? string(sites_resp.Body) : string(sites_resp.Status)
+            )
+          },
+          "event": {"dataset": "unifi.firewall_policy", "module": "unifi", "kind": "pipeline_error"}
+        },
+        "want_more": false
+      }
     :
     bytes(sites_resp.Body).decode_json().data.filter(
       x, x.internalReference == "{{site}}"
     ).as(match,
       match.size() == 0 ?
-        {"events": [], "want_more": false}
+        {
+          "events": {
+            "error": {"message": "GET /proxy/network/integration/v1/sites: no site with internalReference \"{{site}}\""},
+            "event": {"dataset": "unifi.firewall_policy", "module": "unifi", "kind": "pipeline_error"}
+          },
+          "want_more": false
+        }
       :
       match[0].id.as(site_id,
         request("GET",
@@ -34,14 +56,26 @@ program: |
           }
         }).do_request().as(zones_resp,
           zones_resp.StatusCode != 200 ?
-            {"events": [], "want_more": false}
+            {
+              "events": {
+                "error": {
+                  "code":    string(zones_resp.StatusCode),
+                  "id":      string(zones_resp.Status),
+                  "message": "GET /proxy/network/integration/v1/sites/{id}/firewall/zones: " + (
+                    size(zones_resp.Body) != 0 ? string(zones_resp.Body) : string(zones_resp.Status)
+                  )
+                },
+                "event": {"dataset": "unifi.firewall_policy", "module": "unifi", "kind": "pipeline_error"}
+              },
+              "want_more": false
+            }
           :
           bytes(zones_resp.Body).decode_json().data.map(
             z, {"id": z.id, "name": z.name}
           ).as(zones,
             request("GET",
               state.url + "/proxy/network/integration/v1/sites/" + site_id +
-              "/firewall/policies?limit=100"
+              "/firewall/policies?limit=200&offset=" + string(has(state.offset) ? int(state.offset) : 0)
             ).with({
               "Header": {
                 "X-API-KEY": ["{{api_key}}"],
@@ -49,9 +83,21 @@ program: |
               }
             }).do_request().as(pol_resp,
               pol_resp.StatusCode != 200 ?
-                {"events": [], "want_more": false}
+                {
+                  "events": {
+                    "error": {
+                      "code":    string(pol_resp.StatusCode),
+                      "id":      string(pol_resp.Status),
+                      "message": "GET /proxy/network/integration/v1/sites/{id}/firewall/policies: " + (
+                        size(pol_resp.Body) != 0 ? string(pol_resp.Body) : string(pol_resp.Status)
+                      )
+                    },
+                    "event": {"dataset": "unifi.firewall_policy", "module": "unifi", "kind": "pipeline_error"}
+                  },
+                  "want_more": false
+                }
               :
-              bytes(pol_resp.Body).decode_json().data.map(p,
+              bytes(pol_resp.Body).decode_json().as(body, body.data.map(p,
                 {
                   "unifi": {
                     "firewall_policy": {
@@ -119,7 +165,14 @@ program: |
                   "service": {"name": "unifi"}
                 }
               ).as(events,
-                {"events": events, "want_more": false}
+                (has(body.totalCount) && has(body.offset) && has(body.count) &&
+                 int(body.offset) + int(body.count) < int(body.totalCount)).as(more,
+                {
+                  "events":    events,
+                  "url":       state.url,
+                  "offset":    more ? int(body.offset) + int(body.count) : 0,
+                  "want_more": more
+                }))
               )
             )
           )

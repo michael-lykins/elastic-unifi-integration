@@ -543,6 +543,81 @@ processors:
       value: sudo_command
       if: "ctx.process?.name == 'sudo'"
 
+  # ── Wi-Fi client experience reports ──────────────────────────────────────────
+  # APs log a per-client satisfaction report (tagged snmpd or mcad, often both):
+  #   bssid=e2:b3:70:5f:6d:6f radio=wifi0 vap=wifi0ap6 sta=fc:84:a7:3a:e3:51
+  #   satisfaction_now=0 anomalies=arp_timeout ip_timeout dhcp=dor
+  # "anomalies=" may be empty (report with no anomaly). dhcp=<state> is the
+  # client's DHCP progress (d=discover, o=offer, r=request) when relevant.
+  # At this point the message can still carry "snmpd[pid]: " and the logger
+  # "wireless_agg_stats.log_sta_anomalies(): " in front of the report.
+  - grok:
+      tag: grok_wifi_client_report
+      field: message
+      if: "ctx.message != null && ctx.message.contains('bssid=') && ctx.message.contains('satisfaction_now=')"
+      patterns:
+        - "^(?:%{NOTSPACE}\\[%{INT}\\]:\\s+)?(?:%{LOGGER:log.logger}:\\s+)?%{WIFI_REPORT:_tmp.wifi_report}$"
+      pattern_definitions:
+        LOGGER: "[A-Za-z0-9_.]+\\(\\)"
+        WIFI_REPORT: "bssid=%{MAC:unifi.wifi_anomaly.bssid} radio=%{NOTSPACE:unifi.wifi_anomaly.radio} vap=%{NOTSPACE:unifi.wifi_anomaly.vap} sta=%{MAC:client.mac} satisfaction_now=%{INT:unifi.wifi_anomaly.satisfaction}(?: anomalies=%{GREEDYDATA:_tmp.anomalies})?"
+      ignore_failure: true
+  - set:
+      tag: set_wifi_report_message
+      field: message
+      copy_from: _tmp.wifi_report
+      if: "ctx._tmp?.wifi_report != null"
+  - script:
+      tag: script_wifi_client_report
+      lang: painless
+      if: "ctx.unifi?.wifi_anomaly?.bssid != null"
+      source: |
+        def wa = ctx.unifi.wifi_anomaly;
+        wa.satisfaction = Integer.parseInt(wa.satisfaction);
+        wa.reporter = ctx.process?.name;
+        List types = new ArrayList();
+        String raw = ctx._tmp?.anomalies;
+        if (raw != null) {
+          for (String tok : raw.trim().splitOnToken(' ')) {
+            if (tok.isEmpty()) { continue; }
+            if (tok.startsWith('dhcp=')) { wa.dhcp_state = tok.substring(5); }
+            else { types.add(tok); }
+          }
+        }
+        wa.types = types;
+        if (ctx.event == null) { ctx.event = new HashMap(); }
+        ctx.event.category = 'network';
+        ctx.event.type = 'info';
+        ctx.event.action = types.isEmpty() ? 'wifi_client_report' : 'wifi_client_anomaly';
+        if (!types.isEmpty()) { ctx.event.outcome = 'failure'; }
+
+  # ── Recurring device housekeeping messages ───────────────────────────────────
+  # Give the high-volume routine messages an action so dashboards can separate
+  # them from events that need attention.
+  - script:
+      tag: script_classify_housekeeping
+      lang: painless
+      if: "ctx.event?.action == null && ctx.process?.name != null && ctx.message != null"
+      source: |
+        String p = ctx.process.name;
+        String m = ctx.message;
+        String a = null;
+        String c = null;
+        if (p == 'hostapd' && (m.startsWith('WPA: ') || m.startsWith('IEEE 802.11: '))) { a = 'wifi_handshake'; c = 'network'; }
+        else if (p == 'systemd') { a = 'service_lifecycle'; c = 'host'; }
+        else if (p == 'switch' && m.startsWith('DHCP_SNP:')) { a = 'dhcp_snooping'; c = 'network'; }
+        else if (p == 'switch' && m.startsWith('FDB:')) { a = 'mac_table_update'; c = 'network'; }
+        else if (p == 'switch' && m.startsWith('SNOOP:')) { a = 'igmp_snooping'; c = 'network'; }
+        else if (p.startsWith('dnsmasq') && (m.startsWith('inotify:') || m.startsWith('read /run/'))) { a = 'dns_hosts_reload'; c = 'network'; }
+        else if (p == 'earlyoom' && m.startsWith('mem avail:')) { a = 'memory_status'; c = 'host'; }
+        else if (p == 'syswrapper' && m.startsWith('Trigger rrm scan')) { a = 'rf_scan'; c = 'network'; }
+        else if (p == 'ubntquickscan') { a = 'rf_scan'; c = 'network'; }
+        if (a != null) {
+          if (ctx.event == null) { ctx.event = new HashMap(); }
+          ctx.event.action = a;
+          if (ctx.event.category == null) { ctx.event.category = c; }
+          ctx.event.type = 'info';
+        }
+
   # System events — mcad, ubnt-util, others
   - set:
       tag: set_category_system

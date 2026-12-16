@@ -24,13 +24,22 @@
     (e.g. "Media streaming services", "Social networks", "VoIP services").
     Falls back to the raw numeric ID if the category is not in the lookup table.
 
+- name: metrics.unifi.dpi.period
+  type: keyword
+  description: >
+    Length of the reporting bucket the byte counts cover. "1h" for hourly
+    buckets (0.9.28 and later). Missing on older documents, which hold the
+    running daily total at poll time.
+
 - name: metrics.unifi.dpi.tx_bytes
   type: long
-  description: Total bytes sent to this application.
+  unit: byte
+  description: Bytes sent to this application during the bucket (period).
 
 - name: metrics.unifi.dpi.rx_bytes
   type: long
-  description: Total bytes received from this application.
+  unit: byte
+  description: Bytes received from this application during the bucket (period).
 
 - name: metrics.unifi.dpi.clients
   type: integer

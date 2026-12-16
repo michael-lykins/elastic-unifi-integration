@@ -4,6 +4,28 @@ program: |
   // (x_passphrase = plaintext WiFi password, x_iapp_key = roaming key,
   // etc). Never reference an "x_"-prefixed field here -- only extract the
   // specific named fields below.
+  //
+  // Firewall zones and networks are fetched first so each SSID can carry the
+  // name, purpose and zone of the network it bridges to. Either lookup failing
+  // only drops those fields; the SSID documents are still emitted.
+  request("GET",
+    state.url + "/proxy/network/v2/api/site/{{site}}/firewall/zone"
+  ).with({
+    "Header": {
+      "X-API-KEY": ["{{api_key}}"],
+      "Accept":    ["application/json"]
+    }
+  }).do_request().as(zones_resp,
+    (zones_resp.StatusCode == 200 ? bytes(zones_resp.Body).decode_json() : []).as(zones,
+  request("GET",
+    state.url + "/proxy/network/api/s/{{site}}/rest/networkconf"
+  ).with({
+    "Header": {
+      "X-API-KEY": ["{{api_key}}"],
+      "Accept":    ["application/json"]
+    }
+  }).do_request().as(nets_resp,
+    (nets_resp.StatusCode == 200 ? bytes(nets_resp.Body).decode_json().data : []).as(nets,
   request("GET",
     state.url + "/proxy/network/api/s/{{site}}/rest/wlanconf"
   ).with({
@@ -26,7 +48,26 @@ program: |
             "wlan_bands":         has(w.wlan_bands)   ? w.wlan_bands : [],
             "mac_filter_enabled": has(w.mac_filter_enabled) ? w.mac_filter_enabled : false,
             "mac_filter_policy":  has(w.mac_filter_policy)  ? string(w.mac_filter_policy) : "",
-            "networkconf_id":     has(w.networkconf_id) ? string(w.networkconf_id) : ""
+            "networkconf_id":     has(w.networkconf_id) ? string(w.networkconf_id) : "",
+            "l2_isolation":         has(w.l2_isolation)         && w.l2_isolation != null         ? w.l2_isolation         : false,
+            "fast_roaming_enabled": has(w.fast_roaming_enabled) && w.fast_roaming_enabled != null ? w.fast_roaming_enabled : false,
+            "bss_transition":       has(w.bss_transition)       && w.bss_transition != null       ? w.bss_transition       : false,
+            "pmf_mode":             has(w.pmf_mode)             ? string(w.pmf_mode)             : "",
+            "wpa3_support":         has(w.wpa3_support)         && w.wpa3_support != null         ? w.wpa3_support         : false,
+            "wpa3_transition":      has(w.wpa3_transition)      && w.wpa3_transition != null      ? w.wpa3_transition      : false,
+            "mlo_enabled":          has(w.mlo_enabled)          && w.mlo_enabled != null          ? w.mlo_enabled          : false,
+            "network": !has(w.networkconf_id) ? {} :
+              nets.filter(n, has(n._id) && n._id == w.networkconf_id).as(ns, ns.size() == 0 ? {} : {
+                "name":    has(ns[0].name)    ? string(ns[0].name)    : "",
+                "purpose": has(ns[0].purpose) ? string(ns[0].purpose) : "",
+                "vlan":    has(ns[0].vlan)    ? int(ns[0].vlan)       : 0
+              }),
+            "firewall_zone": !has(w.networkconf_id) ? {} :
+              zones.filter(z, has(z.network_ids) && w.networkconf_id in z.network_ids).as(zs,
+                zs.size() == 0 ? {} : {
+                  "name": has(zs[0].name) ? string(zs[0].name) : "",
+                  "key":  has(zs[0].zone_key) && zs[0].zone_key != null ? string(zs[0].zone_key) : "custom"
+                })
           }
         },
         "network": {
@@ -38,10 +79,19 @@ program: |
     }
   :
     {
-      "events": [],
+      "events": {
+        "error": {
+          "code":    string(resp.StatusCode),
+          "id":      string(resp.Status),
+          "message": "GET /proxy/network/api/s/{{site}}/rest/wlanconf: " + (
+            size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status)
+          )
+        },
+        "event": {"dataset": "unifi.wlan", "module": "unifi", "kind": "pipeline_error"}
+      },
       "want_more": false
     }
-  )
+  )))))
 resource.url: '{{url}}'
 state:
   url: '{{url}}'

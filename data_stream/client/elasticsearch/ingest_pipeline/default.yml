@@ -1,12 +1,22 @@
 ---
 description: Pipeline for UniFi client metrics
 processors:
+  # Collector error documents (failed API requests) carry no dimension fields,
+  # which this time series data stream would reject. Record the source dataset;
+  # routing_rules.yml then sends them to metrics-unifi.collector_error-<namespace>.
+  - set:
+      tag: keep_source_dataset
+      field: unifi.collector_error.source_dataset
+      value: unifi.client
+      if: "ctx.event?.kind == 'pipeline_error' && ctx.client?.mac == null"
   - set:
       field: ecs.version
       value: "8.11.0"
   - set:
       field: event.kind
       value: metric
+      # Keep pipeline_error set by the CEL program on failed requests.
+      override: false
   - set:
       field: event.type
       value: info

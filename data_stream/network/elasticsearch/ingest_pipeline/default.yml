@@ -7,6 +7,8 @@ processors:
   - set:
       field: event.kind
       value: state
+      # Keep pipeline_error set by the CEL program on failed requests.
+      override: false
   - set:
       field: event.type
       value: info
@@ -22,6 +24,60 @@ processors:
       field: unifi.network.dhcpd_stop
       if: "ctx.unifi?.network?.dhcpd_stop == ''"
       ignore_missing: true
+  - remove:
+      field: unifi.network.firewall_zone
+      if: "ctx.unifi?.network?.firewall_zone instanceof Map && ctx.unifi.network.firewall_zone.isEmpty()"
+      ignore_missing: true
+  # Posture checks. Only LAN-side networks are graded. "Untrusted-looking"
+  # networks are recognized by name (IoT, guest, cameras, demo/lab, ...),
+  # since UniFi has no field that says what a network is for.
+  - script:
+      tag: posture_checks
+      # Older collectors don't send the zone/mDNS fields; grading their
+      # documents would report false findings while agents upgrade.
+      if: "(ctx.unifi?.network?.purpose == 'corporate' || ctx.unifi?.network?.purpose == 'guest') && ctx.unifi.network.containsKey('mdns_enabled')"
+      source: >-
+        def n = ctx.unifi.network;
+        String name = ctx.network?.name != null ? ctx.network.name : '';
+        String lname = name.toLowerCase();
+        String zoneKey = n.firewall_zone?.key;
+        String zoneName = n.firewall_zone?.name;
+        boolean guestLike = n.purpose == 'guest' || lname.contains('guest');
+        boolean untrustedLike = guestLike;
+        for (String w : ['iot', 'camera', 'cam', 'surveil', 'nvr', 'demo', 'lab', 'kids', 'smart', 'untrust', 'isolated']) {
+          if (lname.contains(w)) { untrustedLike = true; }
+        }
+        List findings = new ArrayList(); List failed = new ArrayList(); List passed = new ArrayList();
+        if (untrustedLike && n.vlan != null && n.vlan > 0) {
+          if (zoneKey == 'internal') {
+            failed.add('network.untrusted_in_internal');
+            findings.add('high|network.untrusted_in_internal|' + name + '|' + name + ' is in the Internal zone, so its devices can reach your trusted network. Move it to an isolated zone (e.g. Untrusted) or Hotspot.');
+          } else { passed.add('network.untrusted_in_internal'); }
+        }
+        if (guestLike) {
+          if (zoneKey != 'hotspot') {
+            failed.add('network.guest_not_hotspot');
+            findings.add('high|network.guest_not_hotspot|' + name + '|Guest network ' + name + ' is in zone ' + (zoneName != null ? zoneName : 'none') + ' instead of Hotspot.');
+          } else { passed.add('network.guest_not_hotspot'); }
+        }
+        if (n.gateway_type == 'switch') {
+          failed.add('network.switch_routed');
+          findings.add('medium|network.switch_routed|' + name + '|' + name + ' is routed by a Layer 3 switch, so the gateway firewall zones and policies do not apply to it. Route it on the gateway or use switch ACLs.');
+        } else { passed.add('network.switch_routed'); }
+        if (untrustedLike && !guestLike && zoneKey != 'internal') {
+          if (n.mdns_enabled != true) {
+            failed.add('network.isolated_mdns_off');
+            findings.add('low|network.isolated_mdns_off|' + name + '|mDNS is off for isolated network ' + name + ', so casting and discovery from your trusted network will not find its devices.');
+          } else { passed.add('network.isolated_mdns_off'); }
+        }
+        if (zoneKey == 'custom') {
+          if (n.network_isolation_enabled == true) {
+            failed.add('network.isolation_with_zones');
+            findings.add('low|network.isolation_with_zones|' + name + '|Network Isolation is on for ' + name + ' while it is managed by a custom zone. It adds its own hidden rules; turn it off and rely on zone policies.');
+          } else { passed.add('network.isolation_with_zones'); }
+        }
+        ctx.unifi.posture = ['findings': findings, 'checks_failed': failed, 'checks_passed': passed,
+          'failed_count': failed.size(), 'evaluated_count': failed.size() + passed.size()];
 on_failure:
   - append:
       field: error.message

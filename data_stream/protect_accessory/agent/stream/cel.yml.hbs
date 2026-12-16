@@ -62,7 +62,24 @@ program: |
                     },
                     "service": {"name": "unifi"}
                   }).as(events,
-                    {"events": events, "want_more": false}
+                    {
+                      "events": events + [
+                        {"path": "sensors", "r": sensors_resp},
+                        {"path": "lights",  "r": lights_resp},
+                        {"path": "chimes",  "r": chimes_resp},
+                        {"path": "viewers", "r": viewers_resp}
+                      ].filter(x, x.r.StatusCode != 200).map(x, {
+                        "error": {
+                          "code":    string(x.r.StatusCode),
+                          "id":      string(x.r.Status),
+                          "message": "GET /proxy/protect/integration/v1/" + x.path + ": " + (
+                            size(x.r.Body) != 0 ? string(x.r.Body) : string(x.r.Status)
+                          )
+                        },
+                        "event": {"dataset": "unifi.protect_accessory", "module": "unifi", "kind": "pipeline_error"}
+                      }),
+                      "want_more": false
+                    }
                   )
                 )
               )
