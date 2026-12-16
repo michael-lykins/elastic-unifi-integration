@@ -18,6 +18,8 @@ processors:
       tag: set_event_kind
       field: event.kind
       value: state
+      # Keep pipeline_error set by the CEL program on failed requests.
+      override: false
 
   - set:
       tag: set_event_category

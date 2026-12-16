@@ -41,3 +41,51 @@
 - name: unifi.wlan.networkconf_id
   type: keyword
   description: ID of the network/VLAN this SSID is mapped to.
+
+- name: unifi.wlan.l2_isolation
+  type: boolean
+  description: Client Device Isolation -- clients on this SSID can't reach each other.
+
+- name: unifi.wlan.fast_roaming_enabled
+  type: boolean
+  description: Fast Roaming (802.11r).
+
+- name: unifi.wlan.bss_transition
+  type: boolean
+  description: BSS Transition (802.11v).
+
+- name: unifi.wlan.pmf_mode
+  type: keyword
+  description: Protected Management Frames mode (disabled, optional, required).
+
+- name: unifi.wlan.wpa3_support
+  type: boolean
+  description: Whether WPA3 is enabled.
+
+- name: unifi.wlan.wpa3_transition
+  type: boolean
+  description: Whether WPA2/WPA3 transition mode is enabled.
+
+- name: unifi.wlan.mlo_enabled
+  type: boolean
+  description: Whether Multi-Link Operation (Wi-Fi 7) is enabled.
+
+- name: unifi.wlan.network.name
+  type: keyword
+  description: Name of the network (VLAN) this SSID bridges to.
+
+- name: unifi.wlan.network.purpose
+  type: keyword
+  description: Purpose of the network this SSID bridges to.
+
+- name: unifi.wlan.network.vlan
+  type: integer
+  description: VLAN of the network this SSID bridges to (0 when untagged).
+
+- name: unifi.wlan.firewall_zone.name
+  type: keyword
+  description: Firewall zone of the network this SSID bridges to.
+
+- name: unifi.wlan.firewall_zone.key
+  type: keyword
+  description: Built-in key of that zone, or "custom".

@@ -7,9 +7,52 @@ processors:
   - set:
       field: event.kind
       value: state
+      # Keep pipeline_error set by the CEL program on failed requests.
+      override: false
   - set:
       field: event.type
       value: info
+  - remove:
+      field: [unifi.wlan.network, unifi.wlan.firewall_zone]
+      if: "ctx.unifi?.wlan?.network instanceof Map && ctx.unifi.wlan.network.isEmpty()"
+      ignore_missing: true
+  # Posture checks for each SSID.
+  - script:
+      tag: posture_checks
+      # Older collectors don't send l2_isolation and the bridged network; grading
+      # their documents would report false findings while agents upgrade.
+      if: "ctx.unifi?.wlan != null && ctx.unifi.wlan.enabled == true && ctx.unifi.wlan.containsKey('l2_isolation')"
+      source: >-
+        def w = ctx.unifi.wlan;
+        String ssid = ctx.network?.name != null ? ctx.network.name : '';
+        String netName = w.network?.name != null ? w.network.name.toLowerCase() : '';
+        String zoneKey = w.firewall_zone?.key;
+        boolean guestLike = w.is_guest == true || zoneKey == 'hotspot' || w.network?.purpose == 'guest' ||
+          ssid.toLowerCase().contains('guest') || netName.contains('guest');
+        boolean iotLike = netName.contains('iot') || ssid.toLowerCase().contains('iot') || zoneKey == 'custom';
+        List findings = new ArrayList(); List failed = new ArrayList(); List passed = new ArrayList();
+        if (w.security == 'open') {
+          failed.add('wlan.open_security');
+          findings.add('high|wlan.open_security|' + ssid + '|SSID ' + ssid + ' has no password. Use WPA2 or WPA3, even for guests.');
+        } else { passed.add('wlan.open_security'); }
+        if (guestLike) {
+          if (w.l2_isolation != true) {
+            failed.add('wlan.guest_no_client_isolation');
+            findings.add('high|wlan.guest_no_client_isolation|' + ssid + '|Guest SSID ' + ssid + ' does not have Client Device Isolation on, so guests can reach each other.');
+          } else { passed.add('wlan.guest_no_client_isolation'); }
+        }
+        if (iotLike && !guestLike) {
+          if (w.fast_roaming_enabled == true) {
+            failed.add('wlan.fast_roaming_on_iot');
+            findings.add('medium|wlan.fast_roaming_on_iot|' + ssid + '|Fast Roaming (802.11r) is on for IoT SSID ' + ssid + '. Many IoT devices fail to connect with it; keep it for SSIDs with modern devices only.');
+          } else { passed.add('wlan.fast_roaming_on_iot'); }
+        }
+        if (w.network?.vlan != null && w.network.vlan == 0 && guestLike) {
+          failed.add('wlan.guest_on_default_lan');
+          findings.add('high|wlan.guest_on_default_lan|' + ssid + '|Guest SSID ' + ssid + ' bridges to the untagged default LAN. Give guests their own VLAN.');
+        }
+        ctx.unifi.posture = ['findings': findings, 'checks_failed': failed, 'checks_passed': passed,
+          'failed_count': failed.size(), 'evaluated_count': failed.size() + passed.size()];
 on_failure:
   - append:
       field: error.message

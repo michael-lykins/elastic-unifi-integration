@@ -1,3 +1,277 @@
+- version: "0.9.40"
+  changes:
+    - description: >
+        Home Assistant dashboard, its builder script, and manage_dashboard.py
+        moved out of this repo into a standalone projects/homeassistant/
+        project — it was never a UniFi dashboard and didn't belong here.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.39"
+  changes:
+    - description: >
+        Overview cards keep an 8px margin inside their panel so Kibana no longer
+        shows scrollbars; the gateway card's device chain fits the card. Data
+        usage is labelled with the span it covers ("Data Usage (24h)"), since
+        Kibana applies the dashboard time range to the query.
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.38"
+  changes:
+    - description: >
+        Overview cards size themselves from their panel (containerSize, autosize
+        none). With Kibana's default autosize fit the gateway card's width
+        collapsed, hiding right-aligned values and squeezing the sparkline and
+        latency chips.
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        Gateway card follows the UniFi console card more closely: device chain
+        row, LAN gateway IP, IPv4 address, monthly data usage, upload/download
+        area sparkline, one latency chip per monitor target, and buttons linking
+        to the Posture and WiFi Health dashboards. The channel widths card adds
+        a DFS chip lit when an AP uses a DFS channel.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.37"
+  changes:
+    - description: >
+        Overview dashboard rebuilt in the layout of the UniFi console Overview:
+        gateway card (status, device counts, WAN IP, uptime, Network/UniFi OS/
+        device update status, ISP availability, estimated 30-day data usage,
+        latency, live throughput with sparkline, Microsoft/Google/Cloudflare
+        latency), Wi-Fi channel widths in use, security summary (IPS, honeypot,
+        remote access, posture checks), networks with VLAN, zone and clients,
+        internet chart (latency, packet loss, throughput), top APs/clients/apps,
+        most common device vendors, 2.4/5 GHz channel strips with bonded blocks,
+        AP radio retry distribution, client experience, client signal by AP,
+        application traffic and Wi-Fi connections by generation and band. The
+        syslog and Wi-Fi anomaly panels move below.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        device: collect firmware update status (unifi.device.upgradable,
+        upgrade_to) and the gateway's internet monitors
+        (unifi.device.wan_monitors as "target|latency_ms|availability_pct",
+        unifi.device.wan_availability_pct). settings: controller versions and
+        update availability. client: Wi-Fi generation
+        (metrics.unifi.client.wifi.radio_proto).
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        Topology dashboard: the Network Map panel is 36 rows tall instead of 50,
+        and the KPI panels no longer repeat their titles.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.36"
+  changes:
+    - description: >
+        Network Map fits its panel: client groups use up to 9 columns, the
+        vertical spacing is computed from the panel height, and device labels use
+        the full width of the columns their clients occupy.
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.35"
+  changes:
+    - description: >
+        Topology dashboard: the Network Topology panel is replaced by a Network
+        Map. A top-down tree (internet, gateway, core switch, the devices on each
+        switch port, then their clients) with glowing links and animated particles
+        that move faster on busier links. Links are colored by port speed (10G,
+        1G, 100M, 10M) or, for Wi-Fi clients, by signal; clients are colored by
+        network/VLAN; wired clients sit under the switch port they are on (SNMP
+        MAC table); access points show per-band channel chips colored by retry
+        rate; nodes show live down/up rates and hover highlights a node's links.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        Every dashboard's navigation strip links to UniFi Posture. Topology
+        dashboard panels no longer overlap the map, and its filter includes
+        unifi-client metrics.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.34"
+  changes:
+    - description: >
+        firewall_policy: page through all policies (offset, 200 per request)
+        instead of stopping at the first 100. Controllers with custom zones
+        easily pass 100 policies; the dropped ones were the newest, so policies
+        from custom zones and recently added user rules were missing.
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        Firewall dashboard: the Zone Policy Matrix builds its zones from the
+        data, so custom zones get their own row and column instead of being
+        drawn over the row labels, and sizes cells to fit. The list under it
+        shows your user-defined rules (or the clicked cell's policies) and
+        notes how many more there are.
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        Overview dashboard: API Poll Errors failed with "Provided column name
+        or index is invalid" because the query's column name did not match the
+        metric column.
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.33"
+  changes:
+    - description: >
+        Only grade network, wlan and device documents that carry the fields added
+        in 0.9.32. Documents from agents still running the previous collector
+        were reported as false posture findings while the policy upgraded.
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.32"
+  changes:
+    - description: >
+        Posture checks. The network, wlan, device and new settings data streams
+        grade the controller configuration in their ingest pipelines and write
+        unifi.posture.{findings, checks_failed, checks_passed, failed_count,
+        evaluated_count}. Checks cover untrusted networks in the Internal zone,
+        guest networks outside Hotspot, switch-routed VLANs, mDNS on isolated
+        networks, guest SSIDs without client isolation, open SSIDs, Fast Roaming
+        on IoT SSIDs, 2.4 GHz channels wider than 20 MHz, Minimum RSSI, high
+        2.4 GHz transmit power, 10 Mbps switch links, IDS vs IPS and IPS coverage,
+        Direct Remote Connection, UPnP, backup schedule, auto-updates, SNMP v1/v2c
+        and DHCP snooping.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        New settings data stream with security-relevant controller settings (no
+        secrets). Network documents add firewall zone, gateway type, mDNS, IGMP
+        snooping, isolation and internet access; WLAN documents add client
+        isolation, Fast Roaming, BSS Transition, PMF, WPA3, MLO and the bridged
+        network and zone; device radios add channel width, transmit power mode and
+        Minimum RSSI; rogue AP documents add observer.name and on_our_channel.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        Dashboards. New UniFi Posture dashboard (findings, score, history, channel
+        plan, neighbor overlap, retry check). WiFi Health replaces the cumulative
+        retry counter with retry % by radio, adds channel plan, neighbor overlap and
+        retry check tables, and its filter now includes unifi-client metrics.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.31"
+  changes:
+    - description: >
+        Fix Wi-Fi client report parsing for lines that still carry the
+        "snmpd[pid]: " prefix and the "wireless_agg_stats.log_sta_anomalies(): "
+        logger when the package pipeline sees them. The logger is stored in
+        log.logger and message is set to the report itself.
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.30"
+  changes:
+    - description: >
+        Events: parse the per-client Wi-Fi satisfaction reports APs log
+        (tagged snmpd or mcad) into event.action wifi_client_anomaly /
+        wifi_client_report with client.mac and unifi.wifi_anomaly.{bssid,
+        radio, vap, satisfaction, types, dhcp_state, reporter}. Give recurring
+        housekeeping lines an action (wifi_handshake, service_lifecycle,
+        dhcp_snooping, mac_table_update, igmp_snooping, dns_hosts_reload,
+        memory_status, rf_scan) so they no longer show up as unclassified host events.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        Map error.code in every CEL data stream so collector-error queries
+        resolve even before the first failed request.
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        Dashboards. Overview: the firewall row (never populated, rule logging
+        is off) is replaced by Wi-Fi anomaly panels and an API poll error
+        count; Packet Loss now shows real ISP packet loss instead of uplink
+        drops; speedtest KPIs are labelled as such; Top Event Processes is
+        now Top Event Actions. Insights: firewall panels replaced by Wi-Fi
+        anomaly panels; System Alerts and Hardware Events, which counted
+        unclassified syslog and sudo commands, are now Wi-Fi Auth Failures
+        and Admin Commands (sudo). Firewall: note explaining that rule hit
+        panels need per-policy syslog logging. DPI: Hourly Traffic chart.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.29"
+  changes:
+    - description: >
+        Drop metric_type counter from the client and device byte, error and
+        drop totals. In the TSDS backing indices these mapped as counter_long,
+        which ES|QL cannot combine with the long mapping in the older
+        backing indices of the same data stream ("incompatible types"), so
+        any query on those fields failed. They are now plain long fields.
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        Clients and Overview dashboards: cast the byte and drop fields with
+        TO_LONG() so the client table and WAN drops panel work across the
+        0.9.28 backing index that still maps them as counter_long.
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.28"
+  changes:
+    - description: >
+        DPI: collect completed hourly buckets from stat/report/hourly.gw
+        instead of re-sending the daily running total every 60s (about 1,440
+        copies per app per day). Each document now holds one hour's traffic,
+        @timestamp is the hour start, and a deterministic _id
+        (hour-app-category) makes re-sent hours duplicates. New
+        dpi_interval variable (default 15m) and metrics.unifi.dpi.period
+        field ("1h"). The DPI dashboard now sums hourly buckets and hides
+        pre-0.9.28 documents, which remain in the data stream.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        Convert the client, device, health and rogue_ap data streams to time
+        series data streams (index_mode time_series). Dimensions: client.mac;
+        observer.mac; metrics.unifi.health.subsystem;
+        metrics.unifi.rogue_ap.bssid plus metrics.unifi.rogue_ap.ap_mac.
+        Metric fields are annotated as gauge or counter with units. Collector
+        error documents from these streams (no dimension fields) are
+        rerouted to metrics-unifi.collector_error-<namespace>, with
+        unifi.collector_error.source_dataset recording the origin.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.27"
+  changes:
+    - description: >
+        Fix all CEL streams failing with "no such key: api_key" on Elastic
+        Agent 9.5. The secret was delivered in the agent policy but did not
+        reach the CEL program's state. The API key is again rendered into
+        the request header as in 0.9.24, while remaining a Fleet secret
+        (Fleet substitutes the secret reference at delivery).
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.26"
+  changes:
+    - description: >
+        Mark the UniFi API key as a Fleet secret. CEL programs now read it
+        from state instead of rendering it into the program text, and
+        redact.fields keeps it out of agent logs and diagnostics.
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+    - description: >
+        Report failed API requests instead of silently returning no events.
+        Every CEL stream now emits an error event (error.code, error.id,
+        error.message with method, path and response body) with
+        event.kind pipeline_error on a non-200 response. firewall_policy
+        also reports a missing site, and protect_accessory keeps partial
+        results while reporting each failed endpoint. Ingest pipelines no
+        longer overwrite event.kind on these error events.
+      type: bugfix
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
+- version: "0.9.25"
+  changes:
+    - description: >
+        Add a Home Assistant dashboard (Kibana dashboards-as-code only; not
+        packaged in this integration since it is not a UniFi dashboard).
+        17 ES|QL panels: Prometheus scrape status, entity counts and
+        availability, log errors/warnings and volume by level (level parsed
+        from the raw HA log line with GROK), container and host CPU/memory,
+        and HA process memory. Generated by
+        build_homeassistant_dashboard.py into
+        dashboard/homeassistant-dashboard.ndjson and registered in
+        dashboard/manifest.json. Data comes from the Elastic Agent Linux
+        Hosts policy (Docker, filestream and Prometheus integrations).
+      type: enhancement
+      link: https://github.com/michael-lykins/elastic-unifi-integration/pull/1
 - version: "0.9.24"
   changes:
     - description: >

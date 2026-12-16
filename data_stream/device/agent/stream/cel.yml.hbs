@@ -24,11 +24,36 @@ program: |
         "unifi": {
           "device": {
             "type":             has(device.type)        ? string(device.type)   : "",
+            "upgradable":       has(device.upgradable)  ? device.upgradable     : false,
+            "upgrade_to":       has(device.upgrade_to_firmware) && device.upgrade_to_firmware != null ? string(device.upgrade_to_firmware) : "",
+            // Gateway internet monitors (e.g. www.microsoft.com, google.com, 1.1.1.1),
+            // one "target|latency_ms|availability_pct" value each so ES|QL can
+            // MV_EXPAND and DISSECT them without losing which latency is whose.
+            "wan_monitors":     has(device.uptime_stats) && has(device.uptime_stats.WAN) && has(device.uptime_stats.WAN.monitors) ?
+                                  device.uptime_stats.WAN.monitors.map(m,
+                                    (has(m.target) ? string(m.target) : "") + "|" +
+                                    (has(m.latency_average) ? string(int(m.latency_average)) : "") + "|" +
+                                    (has(m.availability) ? string(m.availability) : "")) : [],
+            "wan_availability_pct": has(device.uptime_stats) && has(device.uptime_stats.WAN) && has(device.uptime_stats.WAN.availability) ?
+                                  double(device.uptime_stats.WAN.availability) : -1.0,
             "uptime_sec":       has(device.uptime)       ? int(device.uptime)    : 0,
             "temperatures_raw": has(device.temperatures) ? device.temperatures  : [],
             "storage_raw":      has(device.storage)      ? device.storage       : [],
             "poe_ports_raw":    has(device.port_table)   ? device.port_table.filter(p, has(p.port_poe) && p.port_poe) : [],
-            "radios_raw":       has(device.radio_table_stats) ? device.radio_table_stats : []
+            "radios_raw":       has(device.radio_table_stats) ? device.radio_table_stats : [],
+            // Per-radio configuration (channel width, transmit power, min RSSI),
+            // merged into metrics.unifi.device.radios by band in the pipeline.
+            "radio_config_raw": has(device.radio_table) ? device.radio_table.map(r, {
+              "radio":            has(r.radio)            ? string(r.radio)            : "",
+              "ht":               has(r.ht)               ? string(r.ht)               : "",
+              "tx_power_mode":    has(r.tx_power_mode)    ? string(r.tx_power_mode)    : "",
+              "min_rssi_enabled": has(r.min_rssi_enabled) ? r.min_rssi_enabled         : false
+            }) : [],
+            // Wired ports that are up but negotiated 10 Mbps -- almost always
+            // a bad cable or a device that fell back to its slowest speed.
+            "slow_ports":       has(device.port_table) ? device.port_table.filter(p,
+                                  has(p.up) && p.up && has(p.speed) && p.speed == 10 && has(p.port_idx)
+                                ).map(p, int(p.port_idx)) : []
           }
         },
         "host": {
@@ -93,7 +118,16 @@ program: |
     }
   :
     {
-      "events": [],
+      "events": {
+        "error": {
+          "code":    string(resp.StatusCode),
+          "id":      string(resp.Status),
+          "message": "GET /proxy/network/api/s/{{site}}/stat/device: " + (
+            size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status)
+          )
+        },
+        "event": {"dataset": "unifi.device", "module": "unifi", "kind": "pipeline_error"}
+      },
       "want_more": false
     }
   )

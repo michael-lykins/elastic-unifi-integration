@@ -1,0 +1,63 @@
+- name: unifi.settings.ips.mode
+  type: keyword
+  description: Intrusion detection mode -- "ids" (notify only), "ips" (notify and block) or "disabled".
+- name: unifi.settings.ips.enabled_network_count
+  type: long
+  description: Number of networks IDS/IPS inspects.
+- name: unifi.settings.ips.uncovered_networks
+  type: keyword
+  description: Enabled LAN networks with internet access that IDS/IPS does not inspect.
+- name: unifi.settings.ips.honeypot_enabled
+  type: boolean
+  description: Whether the internal honeypot is enabled.
+- name: unifi.settings.ips.ad_blocking_enabled
+  type: boolean
+  description: Whether UniFi ad blocking is enabled.
+- name: unifi.settings.mgmt.direct_connect_enabled
+  type: boolean
+  description: Direct Remote Connection -- opens the console's HTTPS port on the WAN for faster remote access.
+- name: unifi.settings.mgmt.auto_upgrade
+  type: boolean
+  description: Whether device firmware upgrades automatically.
+- name: unifi.settings.upnp.enabled
+  type: boolean
+  description: Whether UPnP is enabled on the gateway.
+- name: unifi.settings.upnp.nat_pmp_enabled
+  type: boolean
+  description: Whether NAT-PMP is enabled alongside UPnP.
+- name: unifi.settings.autobackup.enabled
+  type: boolean
+  description: Whether automatic controller backups are enabled.
+- name: unifi.settings.autobackup.cron_expr
+  type: keyword
+  description: Cron schedule for automatic backups.
+- name: unifi.settings.radio_ai.enabled
+  type: boolean
+  description: Whether Channel AI (automatic radio optimization) is enabled.
+- name: unifi.settings.switch.dhcp_snoop
+  type: boolean
+  description: Whether DHCP snooping (rogue DHCP server protection) is enabled on switches.
+- name: unifi.settings.switch.stp_version
+  type: keyword
+  description: Spanning tree protocol version used by switches.
+- name: unifi.settings.snmp.v1v2_enabled
+  type: boolean
+  description: Whether SNMP v1/v2c (community string, no encryption) is enabled.
+- name: unifi.settings.snmp.v3_enabled
+  type: boolean
+  description: Whether SNMP v3 is enabled.
+- name: unifi.settings.teleport.enabled
+  type: boolean
+  description: Whether Teleport (WireGuard-based remote access) is enabled.
+- name: unifi.settings.controller.network_version
+  type: keyword
+  description: UniFi Network application version.
+- name: unifi.settings.controller.console_version
+  type: keyword
+  description: UniFi OS (console) version.
+- name: unifi.settings.controller.update_available
+  type: boolean
+  description: Whether a UniFi Network application update is available.
+- name: unifi.settings.guest_portal.enabled
+  type: boolean
+  description: Whether the Hotspot landing page (captive portal) is enabled.

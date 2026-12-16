@@ -18,6 +18,7 @@
 
 - name: observer.mac
   type: keyword
+  dimension: true
   description: MAC address of the device.
 
 - name: observer.version
@@ -25,12 +26,32 @@
   description: Firmware version running on the device.
 
 # Custom UniFi device fields (no ECS equivalent)
+- name: unifi.device.upgradable
+  type: boolean
+  description: Whether a firmware upgrade is available for this device.
+
+- name: unifi.device.upgrade_to
+  type: keyword
+  description: Firmware version the device can upgrade to, when one is available.
+
+- name: unifi.device.wan_monitors
+  type: keyword
+  description: >
+    Gateway internet monitors, one value per target as
+    "target|latency_ms|availability_pct" (e.g. "google.com|21|100.0").
+
+- name: unifi.device.wan_availability_pct
+  type: float
+  description: Gateway WAN availability over the last day, in percent (gateways only).
+
 - name: unifi.device.type
   type: keyword
   description: Raw device type string returned by the UniFi API (udm, uap, usw, usg).
 
 - name: unifi.device.uptime_sec
   type: long
+  metric_type: gauge
+  unit: s
   description: Device uptime in seconds since last reboot.
 
 # Device health metrics
@@ -42,54 +63,68 @@
 
 - name: metrics.unifi.device.satisfaction
   type: integer
+  metric_type: gauge
   description: >
     Device satisfaction score (0–100) as calculated by the UniFi controller.
 
 - name: metrics.unifi.device.num_clients
   type: integer
+  metric_type: gauge
   description: Number of wireless/wired clients currently associated with this device.
 
 # Health metrics (all devices)
 - name: metrics.unifi.device.cpu_pct
   type: float
+  metric_type: gauge
   description: Device CPU utilization percentage.
 
 - name: metrics.unifi.device.memory_pct
   type: float
+  metric_type: gauge
   description: Device memory utilization percentage.
 
 - name: metrics.unifi.device.load_1m
   type: float
+  metric_type: gauge
   description: 1-minute system load average.
 
 - name: metrics.unifi.device.load_5m
   type: float
+  metric_type: gauge
   description: 5-minute system load average.
 
 - name: metrics.unifi.device.load_15m
   type: float
+  metric_type: gauge
   description: 15-minute system load average.
 
 - name: metrics.unifi.device.memory_total_bytes
   type: long
+  metric_type: gauge
+  unit: byte
   description: Total device memory in bytes.
 
 - name: metrics.unifi.device.memory_used_bytes
   type: long
+  metric_type: gauge
+  unit: byte
   description: Used device memory in bytes.
 
 
 # Switch-specific
 - name: metrics.unifi.device.temperature_c
   type: float
+  metric_type: gauge
   description: Internal temperature of the switch in degrees Celsius.
 
 - name: metrics.unifi.device.fan_level_pct
   type: integer
+  metric_type: gauge
   description: Fan speed percentage (switches with active cooling).
 
 - name: metrics.unifi.device.poe_power_w
   type: float
+  metric_type: gauge
   description: Total PoE power draw in Watts across all switch ports.
 
 # Uplink stats (all devices)
@@ -99,22 +134,27 @@
 
 - name: metrics.unifi.device.uplink.speed_mbps
   type: integer
+  metric_type: gauge
   description: Negotiated uplink speed in Mbps.
 
 - name: metrics.unifi.device.uplink.tx_bytes
   type: long
+  unit: byte
   description: Cumulative bytes transmitted on the uplink since last reset.
 
 - name: metrics.unifi.device.uplink.rx_bytes
   type: long
+  unit: byte
   description: Cumulative bytes received on the uplink since last reset.
 
 - name: metrics.unifi.device.uplink.tx_bytes_rate
   type: float
+  metric_type: gauge
   description: Rolling average transmit rate on the uplink in bytes/sec.
 
 - name: metrics.unifi.device.uplink.rx_bytes_rate
   type: float
+  metric_type: gauge
   description: Rolling average receive rate on the uplink in bytes/sec.
 
 - name: metrics.unifi.device.uplink.rx_errors
@@ -136,6 +176,8 @@
 # WAN-specific (gateway only)
 - name: metrics.unifi.device.uplink.latency_ms
   type: integer
+  metric_type: gauge
+  unit: ms
   description: WAN uplink latency in milliseconds. Gateway devices only.
 
 - name: metrics.unifi.device.uplink.drops
@@ -144,10 +186,12 @@
 
 - name: metrics.unifi.device.uplink.rx_rate_bps
   type: long
+  metric_type: gauge
   description: WAN instantaneous receive rate in bits/sec. Gateway devices only.
 
 - name: metrics.unifi.device.uplink.tx_rate_bps
   type: long
+  metric_type: gauge
   description: WAN instantaneous transmit rate in bits/sec. Gateway devices only.
 
 - name: metrics.unifi.device.uplink.wan_ip
@@ -162,52 +206,69 @@
 
 - name: metrics.unifi.device.speedtest.ping_ms
   type: integer
+  metric_type: gauge
+  unit: ms
   description: Ping latency measured during the last speed test in milliseconds.
 
 - name: metrics.unifi.device.speedtest.down_mbps
   type: float
+  metric_type: gauge
   description: Download throughput from the last speed test in Mbps.
 
 - name: metrics.unifi.device.speedtest.up_mbps
   type: float
+  metric_type: gauge
   description: Upload throughput from the last speed test in Mbps.
 
 # Temperature sensors (UDM-Pro only)
 - name: metrics.unifi.device.temp_cpu_c
   type: float
+  metric_type: gauge
   description: CPU temperature in degrees Celsius. Gateway devices only.
 
 - name: metrics.unifi.device.temp_local_c
   type: float
+  metric_type: gauge
   description: Local board temperature in degrees Celsius. Gateway devices only.
 
 - name: metrics.unifi.device.temp_phy_c
   type: float
+  metric_type: gauge
   description: PHY temperature in degrees Celsius. Gateway devices only.
 
 # Storage partitions (UDM-Pro only)
 - name: metrics.unifi.device.storage.temporary.used_bytes
   type: long
+  metric_type: gauge
+  unit: byte
   description: Used bytes on the temporary storage partition. Gateway devices only.
 
 - name: metrics.unifi.device.storage.temporary.size_bytes
   type: long
+  metric_type: gauge
+  unit: byte
   description: Total size in bytes of the temporary storage partition. Gateway devices only.
 
 - name: metrics.unifi.device.storage.temporary.used_pct
   type: float
+  metric_type: gauge
   description: Percentage of the temporary storage partition in use. Gateway devices only.
 
 - name: metrics.unifi.device.storage.backup.used_bytes
   type: long
+  metric_type: gauge
+  unit: byte
   description: Used bytes on the backup storage partition. Gateway devices only.
 
 - name: metrics.unifi.device.storage.backup.size_bytes
   type: long
+  metric_type: gauge
+  unit: byte
   description: Total size in bytes of the backup storage partition. Gateway devices only.
 
 - name: metrics.unifi.device.storage.backup.used_pct
   type: float
+  metric_type: gauge
   description: Percentage of the backup storage partition in use. Gateway devices only.
 
 # Per-port PoE (switches and APs with PoE-capable ports)
@@ -281,3 +342,12 @@
     - name: num_stations
       type: integer
       description: Number of clients currently associated on this radio.
+    - name: channel_width_mhz
+      type: integer
+      description: Configured channel width in MHz.
+    - name: tx_power_mode
+      type: keyword
+      description: Configured transmit power mode (auto, high, medium, low, custom).
+    - name: min_rssi_enabled
+      type: boolean
+      description: Whether Minimum RSSI (forced disconnect below a signal level) is enabled.

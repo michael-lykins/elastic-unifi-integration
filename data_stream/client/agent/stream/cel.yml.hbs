@@ -50,6 +50,8 @@ program: |
                 "noise_dbm":      has(c.noise) ? int(c.noise) : 0,
                 "ccq":            has(c.ccq)   ? int(c.ccq)   : 0,
                 "ssid":         string(c.essid),
+                // 802.11 generation the client is using (ng/na = Wi-Fi 4, ac = 5, ax = 6, be = 7).
+                "radio_proto":  has(c.radio_proto) ? string(c.radio_proto) : "",
                 "ap_mac":       has(c.ap_mac)  ? string(c.ap_mac)  : "",
                 "signal_dbm":   has(c.signal)  ? int(c.signal)     : 0,
                 "rssi":         has(c.rssi)    ? int(c.rssi)       : 0,
@@ -67,7 +69,16 @@ program: |
     }
   :
     {
-      "events": [],
+      "events": {
+        "error": {
+          "code":    string(resp.StatusCode),
+          "id":      string(resp.Status),
+          "message": "GET /proxy/network/api/s/{{site}}/stat/sta: " + (
+            size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status)
+          )
+        },
+        "event": {"dataset": "unifi.client", "module": "unifi", "kind": "pipeline_error"}
+      },
       "want_more": false
     }
   )

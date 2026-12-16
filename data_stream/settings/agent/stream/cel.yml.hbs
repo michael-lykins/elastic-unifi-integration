@@ -1,0 +1,126 @@
+interval: {{config_interval}}
+program: |
+  // SECURITY: rest/setting returns secrets in "x_"-prefixed fields (SSH
+  // password hash, API token, mesh PSK) and in a few unprefixed ones (IPS
+  // utm_token, SNMP community and passwords). Only extract the specific
+  // named, non-secret fields below; never copy a whole settings object.
+  //
+  // Networks are fetched second to work out which LAN networks with internet
+  // access are not covered by IDS/IPS.
+  request("GET",
+    state.url + "/proxy/network/api/s/{{site}}/rest/setting"
+  ).with({
+    "Header": {
+      "X-API-KEY": ["{{api_key}}"],
+      "Accept":    ["application/json"]
+    }
+  }).do_request().as(resp, resp.StatusCode != 200 ?
+    {
+      "events": {
+        "error": {
+          "code":    string(resp.StatusCode),
+          "id":      string(resp.Status),
+          "message": "GET /proxy/network/api/s/{{site}}/rest/setting: " + (
+            size(resp.Body) != 0 ? string(resp.Body) : string(resp.Status)
+          )
+        },
+        "event": {"dataset": "unifi.settings", "module": "unifi", "kind": "pipeline_error"}
+      },
+      "want_more": false
+    }
+  :
+    bytes(resp.Body).decode_json().data.as(all,
+    request("GET",
+      state.url + "/proxy/network/api/s/{{site}}/stat/sysinfo"
+    ).with({
+      "Header": {
+        "X-API-KEY": ["{{api_key}}"],
+        "Accept":    ["application/json"]
+      }
+    }).do_request().as(sys_resp,
+      (sys_resp.StatusCode == 200 && size(bytes(sys_resp.Body).decode_json().data) > 0 ?
+        bytes(sys_resp.Body).decode_json().data[0] : {}).as(si,
+    request("GET",
+      state.url + "/proxy/network/api/s/{{site}}/rest/networkconf"
+    ).with({
+      "Header": {
+        "X-API-KEY": ["{{api_key}}"],
+        "Accept":    ["application/json"]
+      }
+    }).do_request().as(nets_resp,
+      (nets_resp.StatusCode == 200 ? bytes(nets_resp.Body).decode_json().data : []).as(nets,
+      all.filter(s, s.key == "ips").as(l, l.size() > 0 ? l[0] : {}).as(ips,
+      all.filter(s, s.key == "mgmt").as(l, l.size() > 0 ? l[0] : {}).as(mgmt,
+      all.filter(s, s.key == "usg").as(l, l.size() > 0 ? l[0] : {}).as(usg,
+      all.filter(s, s.key == "super_mgmt").as(l, l.size() > 0 ? l[0] : {}).as(sm,
+      all.filter(s, s.key == "radio_ai").as(l, l.size() > 0 ? l[0] : {}).as(rai,
+      all.filter(s, s.key == "global_switch").as(l, l.size() > 0 ? l[0] : {}).as(gsw,
+      all.filter(s, s.key == "snmp").as(l, l.size() > 0 ? l[0] : {}).as(snmp,
+      all.filter(s, s.key == "teleport").as(l, l.size() > 0 ? l[0] : {}).as(tp,
+      all.filter(s, s.key == "guest_access").as(l, l.size() > 0 ? l[0] : {}).as(ga,
+      (has(ips.enabled_networks) ? ips.enabled_networks : []).as(covered,
+      {
+        "events": [{
+          "unifi": {
+            "settings": {
+              "ips": {
+                "mode":                has(ips.ips_mode)            ? string(ips.ips_mode)    : "",
+                "enabled_network_count": size(covered),
+                "honeypot_enabled":    has(ips.honeypot_enabled)    ? ips.honeypot_enabled    : false,
+                "ad_blocking_enabled": has(ips.ad_blocking_enabled) ? ips.ad_blocking_enabled : false,
+                "uncovered_networks":  nets.filter(n,
+                    has(n.purpose) && (n.purpose == "corporate" || n.purpose == "guest") &&
+                    (!has(n.enabled) || n.enabled) &&
+                    (!has(n.internet_access_enabled) || n.internet_access_enabled) &&
+                    !(n._id in covered)
+                  ).map(n, has(n.name) ? string(n.name) : string(n._id))
+              },
+              "mgmt": {
+                "direct_connect_enabled": has(mgmt.direct_connect_enabled) ? mgmt.direct_connect_enabled : false,
+                "auto_upgrade":           has(mgmt.auto_upgrade)           ? mgmt.auto_upgrade           : false
+              },
+              "upnp": {
+                "enabled":         has(usg.upnp_enabled)         ? usg.upnp_enabled         : false,
+                "nat_pmp_enabled": has(usg.upnp_nat_pmp_enabled) ? usg.upnp_nat_pmp_enabled : false
+              },
+              "autobackup": {
+                "enabled":   has(sm.autobackup_enabled)   ? sm.autobackup_enabled           : false,
+                "cron_expr": has(sm.autobackup_cron_expr) ? string(sm.autobackup_cron_expr) : ""
+              },
+              "radio_ai": {
+                "enabled": has(rai.enabled) ? rai.enabled : false
+              },
+              "switch": {
+                "dhcp_snoop":  has(gsw.dhcp_snoop)  ? gsw.dhcp_snoop          : false,
+                "stp_version": has(gsw.stp_version) ? string(gsw.stp_version) : ""
+              },
+              "snmp": {
+                "v1v2_enabled": has(snmp.enabled)   ? snmp.enabled   : false,
+                "v3_enabled":   has(snmp.enabledV3) ? snmp.enabledV3 : false
+              },
+              "teleport": {
+                "enabled": has(tp.enabled) ? tp.enabled : false
+              },
+              "guest_portal": {
+                "enabled": has(ga.portal_enabled) ? ga.portal_enabled : false
+              },
+              "controller": {
+                "network_version":  has(si.version)                 ? string(si.version)                 : "",
+                "console_version":  has(si.console_display_version) ? string(si.console_display_version) : "",
+                "update_available": has(si.update_available)        ? si.update_available                : false
+              }
+            }
+          },
+          "event":   {"dataset": "unifi.settings", "module": "unifi"},
+          "service": {"name": "unifi"}
+        }]
+      }))))))))))))
+    )))
+  )
+resource.url: '{{url}}'
+state:
+  url: '{{url}}'
+resource.ssl.verification_mode: '{{ssl_verification_mode}}'
+tags:
+  - unifi-settings
+  - forwarded

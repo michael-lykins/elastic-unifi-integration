@@ -57,3 +57,37 @@
 - name: unifi.network.vpn_type
   type: keyword
   description: VPN implementation type (e.g. wireguard-server). VPN networks only.
+
+- name: unifi.network.gateway_type
+  type: keyword
+  description: >
+    What routes this network. "switch" means a Layer 3 switch routes it, so
+    the gateway's zone-based firewall policies don't apply to it.
+
+- name: unifi.network.mdns_enabled
+  type: boolean
+  description: Whether mDNS reflection is enabled for this network.
+
+- name: unifi.network.igmp_snooping
+  type: boolean
+  description: Whether IGMP snooping is enabled on this network.
+
+- name: unifi.network.network_isolation_enabled
+  type: boolean
+  description: Whether the legacy Network Isolation option is enabled on this network.
+
+- name: unifi.network.internet_access_enabled
+  type: boolean
+  description: Whether this network is allowed to reach the internet.
+
+- name: unifi.network.firewall_zone.id
+  type: keyword
+  description: ID of the firewall zone this network belongs to.
+
+- name: unifi.network.firewall_zone.name
+  type: keyword
+  description: Name of the firewall zone this network belongs to (e.g. Internal, Hotspot, or a custom zone).
+
+- name: unifi.network.firewall_zone.key
+  type: keyword
+  description: Built-in zone key (internal, external, gateway, vpn, hotspot, dmz), or "custom" for a user-created zone.

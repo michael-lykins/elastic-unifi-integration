@@ -15,12 +15,16 @@
 
 - external: ecs
   name: client.mac
+  dimension: true
 
 - external: ecs
   name: client.ip
 
 - external: ecs
   name: service.name
+
+- external: ecs
+  name: error.code
 
 - external: ecs
   name: error.message

@@ -1,0 +1,8 @@
+# Collector error documents (failed API requests) have no dimension fields,
+# so this time series data stream would reject them. Route them to a shared
+# error stream instead.
+- source_dataset: unifi.client
+  rules:
+    - target_dataset: unifi.collector_error
+      if: "ctx.event?.kind == 'pipeline_error' && ctx.client?.mac == null"
+      namespace: "{{data_stream.namespace}}"

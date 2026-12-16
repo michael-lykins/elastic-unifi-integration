@@ -1,0 +1,74 @@
+---
+description: Pipeline for UniFi controller settings snapshot
+processors:
+  - set:
+      field: ecs.version
+      value: "8.11.0"
+  - set:
+      field: event.kind
+      value: state
+      # Keep pipeline_error set by the CEL program on failed requests.
+      override: false
+  - set:
+      field: event.type
+      value: info
+  # Posture checks for controller-wide settings.
+  - script:
+      tag: posture_checks
+      if: "ctx.unifi?.settings != null"
+      source: >-
+        def s = ctx.unifi.settings;
+        List findings = new ArrayList(); List failed = new ArrayList(); List passed = new ArrayList();
+        String mode = s.ips?.mode;
+        if (mode != 'ips') {
+          failed.add('settings.ips_not_blocking');
+          findings.add('high|settings.ips_not_blocking|Controller|Intrusion prevention is ' + (mode == 'ids' ? 'in detect-only mode (IDS)' : 'off') + '. Set CyberSecure Intrusion Prevention to Notify and Block.');
+        } else { passed.add('settings.ips_not_blocking'); }
+        List unc = s.ips?.uncovered_networks;
+        if (mode != null && mode != 'disabled' && unc != null && !unc.isEmpty()) {
+          failed.add('settings.ips_coverage');
+          findings.add('medium|settings.ips_coverage|Controller|IDS/IPS does not inspect: ' + String.join(', ', unc) + '.');
+        } else { passed.add('settings.ips_coverage'); }
+        if (s.mgmt?.direct_connect_enabled == true) {
+          failed.add('settings.direct_remote_connection');
+          findings.add('medium|settings.direct_remote_connection|Controller|Direct Remote Connection is on, which exposes the console login on the WAN. Remote access still works through the cloud relay or Teleport without it.');
+        } else { passed.add('settings.direct_remote_connection'); }
+        if (s.upnp?.enabled == true) {
+          failed.add('settings.upnp');
+          findings.add('high|settings.upnp|Controller|UPnP is on, so any device can open ports to the internet. Turn it off and use explicit port forwards.');
+        } else { passed.add('settings.upnp'); }
+        if (s.autobackup?.enabled != true) {
+          failed.add('settings.autobackup_off');
+          findings.add('high|settings.autobackup_off|Controller|Automatic backups are off.');
+        } else {
+          passed.add('settings.autobackup_off');
+          String[] cron = (s.autobackup.cron_expr != null ? s.autobackup.cron_expr.trim() : '').splitOnToken(' ');
+          if (cron.length >= 5 && cron[2] != '*') {
+            failed.add('settings.autobackup_infrequent');
+            findings.add('low|settings.autobackup_infrequent|Controller|Automatic backups run less often than weekly (schedule ' + s.autobackup.cron_expr + ').');
+          } else { passed.add('settings.autobackup_infrequent'); }
+        }
+        if (s.mgmt?.auto_upgrade != true) {
+          failed.add('settings.auto_upgrade_off');
+          findings.add('low|settings.auto_upgrade_off|Controller|Automatic device firmware updates are off.');
+        } else { passed.add('settings.auto_upgrade_off'); }
+        if (s.snmp?.v1v2_enabled == true) {
+          failed.add('settings.snmp_v1v2');
+          findings.add('medium|settings.snmp_v1v2|Controller|SNMP v1/v2c is on; it sends a community string in clear text. Use SNMP v3 only.');
+        } else { passed.add('settings.snmp_v1v2'); }
+        if (s.switch?.dhcp_snoop != true) {
+          failed.add('settings.dhcp_snooping_off');
+          findings.add('low|settings.dhcp_snooping_off|Controller|DHCP snooping is off, so a rogue DHCP server on the LAN would not be blocked.');
+        } else { passed.add('settings.dhcp_snooping_off'); }
+        ctx.unifi.posture = ['findings': findings, 'checks_failed': failed, 'checks_passed': passed,
+          'failed_count': failed.size(), 'evaluated_count': failed.size() + passed.size()];
+on_failure:
+  - append:
+      field: error.message
+      value: >-
+        Processor {{ _ingest.on_failure_processor_type }} (tag:
+        {{ _ingest.on_failure_processor_tag }}) failed with message:
+        {{ _ingest.on_failure_message }}
+  - set:
+      field: event.kind
+      value: pipeline_error

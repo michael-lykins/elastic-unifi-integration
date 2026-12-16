@@ -23,4 +23,7 @@
   name: rule.name
 
 - external: ecs
+  name: error.code
+
+- external: ecs
   name: error.message

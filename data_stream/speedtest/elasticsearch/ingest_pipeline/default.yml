@@ -7,6 +7,8 @@ processors:
   - set:
       field: event.kind
       value: metric
+      # Keep pipeline_error set by the CEL program on failed requests.
+      override: false
   - set:
       field: event.type
       value: info

@@ -6,8 +6,13 @@
   type: keyword
   description: MAC of the UniFi AP that detected this neighboring AP (ECS copy of metrics.unifi.rogue_ap.ap_mac).
 
+- name: observer.name
+  type: keyword
+  description: Name of the UniFi AP that detected this neighboring AP.
+
 - name: metrics.unifi.rogue_ap.bssid
   type: keyword
+  dimension: true
   description: BSSID (MAC address) of the neighboring AP.
 
 - name: metrics.unifi.rogue_ap.ssid
@@ -20,6 +25,7 @@
 
 - name: metrics.unifi.rogue_ap.rssi
   type: integer
+  metric_type: gauge
   description: Received signal strength of the neighboring AP.
 
 - name: metrics.unifi.rogue_ap.security
@@ -32,8 +38,15 @@
 
 - name: metrics.unifi.rogue_ap.ap_mac
   type: keyword
+  dimension: true
   description: MAC of the UniFi AP that detected this neighboring AP.
 
 - name: metrics.unifi.rogue_ap.is_adhoc
   type: boolean
   description: Whether the detected network is an ad-hoc network.
+
+- name: metrics.unifi.rogue_ap.on_our_channel
+  type: boolean
+  description: >
+    Whether this neighboring network is on the same band and channel the
+    detecting UniFi AP is currently using (co-channel interference).

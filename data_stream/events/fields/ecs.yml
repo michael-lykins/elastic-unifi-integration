@@ -72,3 +72,6 @@
   name: user.target.id
 - external: ecs
   name: error.message
+
+- external: ecs
+  name: log.logger
